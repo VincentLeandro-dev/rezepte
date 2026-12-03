@@ -119,6 +119,20 @@ header{padding-top:calc(28px + env(safe-area-inset-top));padding-left:max(5vw,16
 .foot details{background:var(--soft);border-radius:12px;padding:12px 14px}
 .foot summary{cursor:pointer;font-weight:600;min-height:28px}
 #boot{padding:40px 20px;text-align:center;color:var(--mute)}
+.rc .ph{display:block;margin:-18px -18px 4px;aspect-ratio:16/10;border-radius:12px 12px 0 0;overflow:hidden;background:var(--soft)}
+.rc .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.rc.has-ph::before{z-index:1}
+.hero{margin:-20px -22px 0;aspect-ratio:16/9;background:var(--soft);overflow:hidden}
+.hero img{width:100%;height:100%;object-fit:cover;display:block}
+.step{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.step button{width:40px;height:40px;border:0;border-radius:10px;background:var(--card);color:var(--ink);font:700 20px Figtree,sans-serif;cursor:pointer}
+.step output{min-width:3.2em;text-align:center;font-weight:700;font-size:18px}
+.ihead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ihead h3{font-size:20px;white-space:nowrap}
+.photo{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.photo img{width:120px;height:80px;object-fit:cover;border-radius:10px;background:var(--soft)}
+.photo label.btn{display:inline-flex;align-items:center;color:var(--ink)}
+.tag{font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -148,6 +162,12 @@ header{padding-top:calc(28px + env(safe-area-inset-top));padding-left:max(5vw,16
   <div id="boot" hidden></div>
 
   <section id="v-rezepte">
+    <div class="lists">
+      <div style="flex:1 1 220px"><label for="curBook">Kochbuch</label><select id="curBook"></select></div>
+      <button class="btn g" data-act="showCreate" data-k="book">+ Geteiltes Kochbuch</button>
+      <button class="btn g" data-act="showJoin" data-k="book">Mit Code beitreten</button>
+    </div>
+    <div id="bookPanel"></div>
     <div class="row"><input id="q" type="search" placeholder="Rezept oder Zutat suchen …" style="max-width:420px" aria-label="Suchen"><span class="sp"></span><button class="btn" id="newR">+ Neues Rezept</button></div>
     <div id="rList"></div>
   </section>
@@ -155,8 +175,8 @@ header{padding-top:calc(28px + env(safe-area-inset-top));padding-left:max(5vw,16
   <section id="v-liste" hidden>
     <div class="lists">
       <div style="flex:1 1 220px"><label for="curList">Liste</label><select id="curList"></select></div>
-      <button class="btn g" data-act="showCreate">+ Geteilte Liste</button>
-      <button class="btn g" data-act="showJoin">Mit Code beitreten</button>
+      <button class="btn g" data-act="showCreate" data-k="list">+ Geteilte Liste</button>
+      <button class="btn g" data-act="showJoin" data-k="list">Mit Code beitreten</button>
     </div>
     <div id="listPanel"></div>
 
