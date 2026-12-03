@@ -210,6 +210,52 @@ dialog .toast{bottom:calc(84px + var(--sb))}
   .grid{grid-template-columns:1fr}
   .rc .ph{aspect-ratio:2/1}
 }
+/* Wer kauft ein / wer hat was eingetragen */
+.who{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 12px Figtree,sans-serif;letter-spacing:.02em;color:#fff;background:hsl(var(--hue) 45% 42%)}
+.done .who{opacity:.5}
+.live{font-size:15px;color:var(--ink);background:color-mix(in srgb,var(--acc) 30%,transparent);border-radius:12px;padding:8px 12px;margin-top:8px}
+.live span{color:var(--mute)}.live.me{background:none;padding:0;margin:0;flex:1 1 200px}
+.liverow{margin-top:8px}
+.ctag form{margin-top:8px}.ctag input{min-height:42px}
+/* Preise & Haushaltsbuch */
+.pr{width:5.2em;min-height:40px;padding:6px 8px;text-align:right;flex:none;font-size:16px}
+.eu{color:var(--mute);margin:0 2px 0 4px}
+.buysum{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:10px;font-size:17px}
+.budget{background:var(--soft);border-radius:14px;padding:4px 14px 14px;max-width:640px;margin-top:18px;display:block}
+.budget>summary{display:flex;gap:8px;align-items:center;min-height:48px;cursor:pointer;flex-wrap:wrap}
+.budget>*+*{margin-top:12px}.budget h4{margin:16px 0 4px;font-size:15px}
+.budget .over,.bhist i.over{color:var(--red)}
+.bbar{height:10px;border-radius:99px;background:var(--card);overflow:hidden}.bbar i{display:block;height:100%;background:var(--acc)}.bbar.over i{background:var(--red)}
+.blist{list-style:none;margin:0;padding:0}.blist li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);min-height:44px}
+.blist li:first-child{border-top:0}.blist .x{min-height:40px}
+.bhist{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;height:130px;align-items:end;text-align:center;font-size:12px}
+.bhist div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:2px}
+.bhist i{display:block;background:var(--acc);border-radius:6px 6px 2px 2px;min-height:3px}.bhist i.over{background:var(--red)}
+.bhist span{color:var(--mute)}
+/* Import & Zufall */
+.impbox{background:var(--soft);border-radius:14px;padding:4px 14px 12px}.impbox>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.impbox[open]{display:grid;gap:10px}.impbox textarea{min-height:84px}
+.rname{font-size:clamp(26px,7vw,36px);margin:0;line-height:1.2;overflow-wrap:anywhere}
+.rnd.spin .rname{opacity:.55}.rnd.spin .hero img{filter:blur(6px)}
+/* Kochmodus */
+dialog.cook{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+.ckdb{padding:16px max(20px,var(--sl)) 24px max(20px,var(--sr));gap:16px}
+.ckbar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}.ckbar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .25s}
+.cknum{margin:8px 0 0;font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.cktext{font-size:clamp(24px,6.2vw,40px);line-height:1.4;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere;max-width:30em}
+.cknext{border-top:1.5px solid var(--line);padding-top:12px;margin:8px 0 0}
+.ckil{background:var(--soft);border-radius:14px;padding:6px 12px 10px}.ckil .note{margin:6px 0}
+.ckil ul{list-style:none;margin:0;padding:0}
+.ckil li button{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;min-height:48px;font:18px/1.35 Figtree,sans-serif;color:var(--ink);cursor:pointer;align-items:center}
+.ckil li:first-child button{border-top:0}.ckil .am{min-width:5.5em;font-weight:700}
+.ckil button[aria-pressed=true]{opacity:.45;text-decoration:line-through}
+.ckil button::before{content:"";flex:none;width:22px;height:22px;border-radius:7px;border:2px solid currentColor;opacity:.6}
+.ckil button[aria-pressed=true]::before{background:var(--acc);border-color:var(--acc);opacity:1}
+.ckfoot{padding-bottom:calc(10px + var(--sb))}.ckfoot .btn{flex:1;min-height:60px;font-size:19px}
+.ckfoot .btn:disabled{opacity:.4;cursor:default}
+.dh .btn[aria-pressed=true]{background:var(--acc);color:var(--accink)}
+dialog.cook .dh{padding-top:calc(10px + var(--st))}
+@media (prefers-reduced-motion:reduce){.ckbar i{transition:none}}
 @media (prefers-reduced-motion:reduce){.rc,.sw{transition:none}.mic.on{animation:none}}
 </style>
 </head>
@@ -245,7 +291,7 @@ dialog .toast{bottom:calc(84px + var(--sb))}
     <div class="coll" data-k="book"></div>
     <div class="ctag" id="bookTag" hidden></div>
     <div id="bookPanel"></div>
-    <div class="row"><input id="q" type="search" placeholder="Rezept oder Zutat suchen …" style="flex:1 1 220px;max-width:420px" aria-label="Suchen"><span class="sp"></span><button class="btn desk" id="newR">+ Neues Rezept</button></div>
+    <div class="row"><input id="q" type="search" placeholder="Rezept oder Zutat suchen …" style="flex:1 1 220px;max-width:420px" aria-label="Suchen"><button class="btn g" data-act="rnd">🎲 Was koche ich heute?</button><span class="sp"></span><button class="btn desk" id="newR">+ Neues Rezept</button></div>
     <div id="rList"></div>
   </section>
 
@@ -261,6 +307,7 @@ dialog .toast{bottom:calc(84px + var(--sb))}
     <div class="partial" id="partial"></div>
     <div class="prev" id="vPrev"></div>
     <div id="sList"></div>
+    <div id="budget"></div>
   </section>
 
   <section id="v-lebensmittel" hidden>

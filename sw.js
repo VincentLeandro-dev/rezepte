@@ -1,5 +1,5 @@
 /* Offline-Unterstützung: App-Dateien und Firebase-Bibliotheken zwischenspeichern */
-const CACHE = "rezepte-v3";
+const CACHE = "rezepte-v5";
 const SHELL = ["./", "index.html", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
