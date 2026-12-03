@@ -16,7 +16,7 @@ const [FB, FA, FS] = await Promise.all([
   import(CDN + "firebase-firestore.js")
 ]);
 window.__appStarted = true;
-const APP_V = 7;
+const APP_V = 8;
 { const v = document.getElementById("appV"); if (v) v.textContent = v.textContent.includes(" " + APP_V) ? "· Version " + APP_V : "· Version " + APP_V + " – bitte App schließen und neu öffnen"; }
 
 const app = FB.initializeApp(firebaseConfig);
@@ -332,7 +332,7 @@ function liveBox(c) {
 function renderRecipes() {
   const q = low($("#q").value), all = B().docs;
   const list = all.filter(r => !q || low(r.name).includes(q) || r.ingredients.some(i => low(i.name).includes(q))).sort((a, b) => String(a.name).localeCompare(String(b.name), "de"));
-  if (!all.length) { $("#rList").innerHTML = `<div class="empty"><h3>${B().shared ? "Dieses Kochbuch ist noch leer" : "Noch keine Rezepte"}</h3><p>Lege ein Rezept mit Zutaten an – Nährwerte und Einkaufsliste folgen von selbst.${B().shared ? " Alle Mitglieder sehen es sofort." : ""}</p><button class="btn" data-act="new">+ Rezept anlegen</button></div>`; return; }
+  if (!all.length) { $("#rList").innerHTML = `<div class="empty"><h3>${B().shared ? "Dieses Kochbuch ist noch leer" : "Noch keine Rezepte"}</h3><p>Lege ein Rezept mit Zutaten an – Nährwerte und Einkaufsliste folgen von selbst.${B().shared ? " Alle Mitglieder sehen es sofort." : ""}</p><div class="row" style="justify-content:center"><button class="btn" data-act="new">+ Rezept anlegen</button><button class="btn g" data-act="imp">📥 Rezept importieren</button></div></div>`; return; }
   if (!list.length) { $("#rList").innerHTML = `<div class="empty">Kein Rezept passt zu „${esc(q)}“.</div>`; return; }
   $("#rList").innerHTML = `<div class="grid">${list.map(r => { const t = totals(r), sv = r.servings || 1, th = safeImg(r.thumb);
     return `<button class="rc" data-open="${esc(r.id)}">${th ? `<span class="ph"><img src="${th}" alt="" loading="lazy"></span>` : ""}<h3>${esc(r.name)}</h3>
@@ -548,20 +548,30 @@ async function fetchVia(url, blob) {
 }
 const txt = v => new DOMParser().parseFromString("<!doctype html><body>" + String(v ?? ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();
 const FRAC = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": .125 };
-const UW2 = { ...UW, "el.": "EL", "tl.": "TL", "msp": "Prise", "msp.": "Prise", "stk.": "Stk", "pkt": "Pck", "pkt.": "Pck", "pck.": "Pck", "pkg.": "Pck", "pckg.": "Pck", "liter": "l", "fl.": "Fl", "gr.": "g", "zehe": "", "zehen": "", "scheibe": "", "scheiben": "", "tasse": "", "tassen": "", "handvoll": "", "becher": "Becher" };
+const UW2 = { ...UW, "el.": "EL", "tl.": "TL", "msp": "Prise", "msp.": "Prise", "messerspitze": "Prise", "stk.": "Stk", "pkt": "Pck", "pkt.": "Pck", "pck.": "Pck", "pkg.": "Pck", "pckg.": "Pck", "liter": "l", "fl.": "Fl", "gr.": "g", "zehe": "", "zehen": "", "scheibe": "", "scheiben": "", "tasse": "", "tassen": "", "handvoll": "", "becher": "Becher", "bund": "Bund", "dose": "Dose", "dosen": "Dose", "glas": "Glas" };
+/* Aufzählungszeichen und Kästchen, wie sie beim Kopieren von Rezeptseiten mitkommen */
+const BOX = /^[\s▢☐□■◻◽◾▪▫●○◦•·*✓✔☑☐-☒️–—-]+/u;
+const UNIT_RE = "[A-Za-zÄÖÜäöüß]+\\.?";
 function parseIng(s) {
-  let t = String(s).replace(/^[-•*–\s]+/, "").replace(/(\d+)\s*([½¼¾⅓⅔⅛])/g, (m, a, f) => String(+a + FRAC[f])).replace(/[½¼¾⅓⅔⅛]/g, f => String(FRAC[f])).replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => +b ? String(Math.round(a / b * 1000) / 1000) : m).trim();
+  let t = String(s).replace(BOX, "").replace(/\s+/g, " ")
+    .replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g, (m, a, b, c) => +c ? String(+a + b / c) : m)
+    .replace(/(\d+)\s*([½¼¾⅓⅔⅛])/g, (m, a, f) => String(+a + FRAC[f])).replace(/[½¼¾⅓⅔⅛]/g, f => String(FRAC[f]))
+    .replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => +b ? String(a / b) : m).trim();
   if (!t) return null;
-  const m = t.match(/^(?:ca\.?\s*|etwa\s+)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(.*)$/i);
-  let amount = "", unit = "", name = t;
-  if (m && m[2]) {
-    amount = Math.round(+m[1].replace(",", ".") * 100) / 100; name = m[2];
-    const u = name.match(/^([A-Za-zÄÖÜäöüß]+\.?)\s+(.+)$/);
-    if (u && low(u[1]) in UW2) { const v = UW2[low(u[1])]; if (v) { unit = v; name = u[2]; } else { unit = "Stk"; } }
+  let amount = "", unit = "", name = t, m;
+  const num = v => Math.round(+String(v).replace(",", ".") * 100) / 100;
+  if ((m = t.match(/^(?:ca\.?\s*|etwa\s+|circa\s+)?(\d+(?:[.,]\d+)?)(?:\s*(?:[-–]|bis)\s*\d+(?:[.,]\d+)?)?\s*(.*)$/i)) && m[2]) {
+    amount = num(m[1]); name = m[2];
+    const u = name.match(new RegExp("^(" + UNIT_RE + ")\\s+(.+)$"));
+    if (u && low(u[1]) in UW2) { const v = UW2[low(u[1])]; if (v) { unit = v; name = u[2]; } }
     if (!unit) unit = "Stk";
+  } else if ((m = t.match(new RegExp("^(.+?)(?::\\s*|\\s+)(\\d+(?:[.,]\\d+)?)\\s*(" + UNIT_RE + ")$"))) && UW2[low(m[3])]) {
+    name = m[1]; amount = num(m[2]); unit = UW2[low(m[3])];                       // „Mehl: 200 g“
+  } else if ((m = t.match(new RegExp("^(" + UNIT_RE + ")\\s+(.+)$"))) && UW2[low(m[1])] && !/^(g|l|ml|kg)$/i.test(m[1])) {
+    amount = 1; unit = UW2[low(m[1])]; name = m[2];                                // „Prise Salz“, „Bund Petersilie“
   }
-  name = name.replace(/^[,\s]+|[,\s]+$/g, ""); if (!name) return null;
-  if (unit && !UNITS.includes(unit)) unit = { kg: "kg", l: "l" }[unit] || "Stk";
+  name = name.replace(/^[,:;\s]+|[,;\s]+$/g, "").replace(/^\(([^)]*)\)\s*(.+)$/, "$2 ($1)"); if (!name) return null;
+  if (unit && !UNITS.includes(unit)) unit = "Stk";
   return { name: name[0].toUpperCase() + name.slice(1), amount, unit };
 }
 function findRecipe(x) {
@@ -588,44 +598,102 @@ function parseRecipeHTML(html, url) {
   return { name: txt(r.name) || txt(d.title), servings: yl ? Math.min(99, Math.max(1, +yl[0])) : 0, steps,
     ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(v => parseIng(txt(v))).filter(Boolean), image: /^https?:/.test(img) ? img : "", src: url };
 }
+/* Kopierten Rezepttext verstehen – mit oder ohne Überschriften, mit Kästchen, Sternchen, Nummern … */
 function parseRecipeText(t) {
-  const lines = String(t).split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (!lines.length) return null;
-  let servings = 0; const out = { name: "", ingredients: [], steps: [], image: "", src: "" };
-  const keep = lines.filter(l => { const m = l.match(/^(?:für\s+)?(\d+)\s*(portion|personen|pers\.?|stück)/i); if (m && l.length < 40) { servings = +m[1]; return false; } return true; });
-  out.name = keep[0].length <= 80 ? keep.shift() : "Importiertes Rezept"; out.servings = servings;
-  const hi = keep.findIndex(l => /^zutaten\b/i.test(l)), hs = keep.findIndex(l => /^(zubereitung|anleitung|so geht'?s|arbeitsschritte)\b/i.test(l));
-  const clean = l => l.replace(/^(\d+[.)]\s+|[-•*–]\s*)/, "").trim();
-  if (hi >= 0 && hs > hi) { keep.slice(hi + 1, hs).forEach(l => { const p = parseIng(l); if (p) out.ingredients.push(p); }); keep.slice(hs + 1).forEach(l => out.steps.push(clean(l))); }
-  else for (const l of keep) { if (/^zutaten|^zubereitung/i.test(l)) continue; if (l.length <= 60 && /^[-•*–\s]*(ca\.?\s*)?[\d½¼¾⅓⅔]/.test(l)) out.ingredients.push(parseIng(l)); else out.steps.push(clean(l)); }
-  out.ingredients = out.ingredients.filter(Boolean); out.steps = out.steps.filter(Boolean);
+  const out = { name: "", servings: 0, ingredients: [], steps: [], image: "", src: "" };
+  const ING_H = /^(zutaten(?:liste)?|einkaufsliste|ingredients)\b\s*:?\s*(.*)$/i;
+  const STEP_H = /^(zubereitung|anleitung|so geht'?s|so wird'?s gemacht|arbeitsschritte|zubereitungsschritte|instructions|method|directions)\b\s*:?\s*(.*)$/i;
+  const META = /^(zubereitungszeit|arbeitszeit|kochzeit|backzeit|ruhezeit|gesamtzeit|vorbereitungszeit|wartezeit|schwierigkeit|kalorien|nährwerte|brennwert|kcal|kj\b|eiweiß|fett\b|kohlenhydrate|drucken|teilen|merken|rezept speichern|rezept drucken|bewertung|zum rezept|jump to|werbung|anzeige|einkaufsliste hinzufügen)/i;
+  const SERV = /^(?:zutaten\s+)?(?:für\s+)?(\d+)\s*(?:portionen?|personen|pers\.?|servings|stück\s*$)|^(?:portionen|personen|servings)\s*:?\s*(\d+)$/i;
+  const numbered = l => /^(schritt\s*\d+|\d+\s*[.)])\s*/i.test(l) && !/^\d+[.,]\d/.test(l);
+  const step = l => l.replace(/^(schritt\s*\d+\s*[:.)–-]?|\d+\s*[.)])\s*/i, "").trim();
+  const startsNum = l => /^(ca\.?\s*|etwa\s+)?[\d½¼¾⅓⅔⅛]/.test(l);
+  let state = "head";
+  for (const raw of String(t).split(/\r?\n/)) {
+    const bullet = /^\s*[▢☐□■◻◽◾▪▫●○◦•·*✓✔☑\u2610-\u2612–—-]/u.test(raw);
+    const l = raw.replace(BOX, "").replace(/\s+/g, " ").trim();
+    if (l.length < 2 || META.test(l) || (l.length < 60 && /\bvon 5\b|sterne\b|\bstars?\b|\d+\s*(bewertungen|kommentare|ratings|reviews)\b/i.test(l))) continue;
+    let m;
+    if (l.length < 50 && (m = l.match(SERV))) { out.servings = +(m[1] || m[2]); if (!ING_H.test(l)) continue; }
+    if (l.length < 60 && (m = l.match(ING_H))) { state = "ing"; const sv = m[2].match(/(\d+)\s*(portion|person|pers|serving|stück)/i); if (sv) out.servings = +sv[1]; continue; }
+    if (l.length < 60 && (m = l.match(STEP_H))) { state = "steps"; if (m[2].length > 15) out.steps.push(m[2]); continue; }
+    if (state === "ing") {
+      if (/:$/.test(l) && l.length <= 40) continue;                              // „Für die Soße:“
+      if (numbered(l) || (!bullet && l.length > 90 && /[.!]$/.test(l))) state = "steps";
+      else { const p = parseIng(l); if (p) out.ingredients.push(p); continue; }
+    }
+    if (state === "steps") { const v = step(l); if (v.length > 1) out.steps.push(v); continue; }
+    // noch keine Überschrift gesehen: raten
+    if (!numbered(l) && l.length <= 80 && (startsNum(l) || (bullet && l.length <= 60 && !/[.!]$/.test(l)))) { const p = parseIng(l); if (p) out.ingredients.push(p); continue; }
+    if (!out.name && !out.ingredients.length && !out.steps.length && l.length <= 80 && !/[.!?:]$/.test(l)) { out.name = l; continue; }
+    if (out.ingredients.length && !out.steps.length && l.length <= 40 && !/[.!?:]$/.test(l)) { const p = parseIng(l); if (p) out.ingredients.push(p); continue; }
+    if (numbered(l) || l.length > 25 || /[.!]$/.test(l)) { const v = step(l); if (v.length > 1) out.steps.push(v); }
+  }
   return out;
 }
-async function importRecipe() {
-  const v = $("#impSrc").value.trim(), msg = $("#impUMsg"), btn = dlg.querySelector('[data-act="impGo"]'); if (!v || !editing) return;
-  const ed = editing; let rec = null;
-  btn.disabled = true;
+
+/* Import: aus dem Rezepte-Tab (eigenes Fenster) oder im Formular „Neues Rezept“ */
+const IMP_HELP = `<details class="tips"><summary>Tipps</summary><ul>
+  <li><b>Webseite:</b> Link kopieren (Teilen → Kopieren) – oder Zutaten und Zubereitung markieren und kopieren.</li>
+  <li><b>Kochbuch:</b> Seite fotografieren, im Foto auf den Text drücken → „Alles auswählen“ → „Kopieren“.</li>
+  <li>Danach kannst du alles prüfen und ändern, bevor du speicherst.</li></ul></details>`;
+function openImport() {
+  editing = null; delete dlg.dataset.view;
+  setDlg(`<div class="dh"><button class="x" data-act="close" aria-label="Schließen">‹</button><h2>Rezept importieren</h2></div>
+  <div class="db imp">
+    <p style="margin:0">Kopiere einen <b>Link</b> zu einem Rezept oder den <b>Rezepttext</b> und tippe dann hier:</p>
+    <button class="btn big" data-act="impClip">📋 Aus Zwischenablage einfügen</button>
+    <p class="note" id="impUMsg" aria-live="polite" style="margin:0"></p>
+    <label for="impSrc">… oder selbst hier einfügen</label>
+    <textarea id="impSrc" rows="6" placeholder="https://www.chefkoch.de/rezepte/…&#10;oder: Zutaten, Zubereitung …"></textarea>
+    ${IMP_HELP}
+  </div>
+  <div class="dfoot"><button class="btn g" data-act="close">Abbrechen</button><span class="sp"></span><button class="btn" data-act="impGo">Übernehmen</button></div>`);
+  if (!dlg.open) dlg.showModal();
+}
+let impBusy = false;
+async function importRecipe(fromClip) {
+  const box = $("#impSrc"), msg = $("#impUMsg"); if (!box || impBusy) return;
+  const say = t => { if (msg && msg.isConnected) msg.textContent = t; };
+  let v = box.value.trim();
+  if (fromClip) {
+    try { v = String(await navigator.clipboard.readText() || "").trim(); }
+    catch (e) { say("Die Zwischenablage ließ sich nicht lesen. Halte im Feld unten den Finger gedrückt und wähle „Einsetzen“."); box.focus(); return; }
+    if (!v) { say("Die Zwischenablage ist leer – kopiere zuerst einen Link oder Rezepttext."); return; }
+    if (!box.isConnected) return; box.value = v;
+  }
+  if (!v) { say("Füge zuerst einen Link oder Rezepttext ein."); box.focus(); return; }
+  const url = (v.match(/^https?:\/\/\S+$/i) || [])[0];
+  let rec = null; impBusy = true; dlg.querySelectorAll('[data-act="impGo"],[data-act="impClip"]').forEach(b => b.disabled = true);
   try {
-    if (/^https?:\/\/\S+$/i.test(v)) {
-      msg.textContent = "Seite wird geladen …";
-      let html; try { html = await fetchVia(v); } catch (e) { msg.textContent = navigator.onLine ? "Die Seite ließ sich nicht laden. Kopiere stattdessen den Rezepttext und füge ihn hier ein." : "Dafür brauchst du Internet."; return; }
-      rec = parseRecipeHTML(html, v);
-      if (!rec) { msg.textContent = "Auf dieser Seite wurde kein Rezept erkannt. Kopiere den Rezepttext und füge ihn hier ein."; return; }
+    if (url) {
+      say("Seite wird geladen …");
+      let html; try { html = await fetchVia(url); } catch (e) { say(navigator.onLine ? "Die Seite ließ sich nicht laden. Kopiere stattdessen Zutaten und Zubereitung als Text und füge sie hier ein." : "Dafür brauchst du Internet."); return; }
+      rec = parseRecipeHTML(html, url);
+      if (!rec) { say("Auf dieser Seite wurde kein Rezept erkannt. Kopiere Zutaten und Zubereitung als Text und füge sie hier ein."); return; }
     } else rec = parseRecipeText(v);
-    if (editing !== ed || !rec) return;
-    if (rec.name) $("#eName").value = rec.name;
-    if (rec.servings) $("#eSv").value = rec.servings;
-    if (rec.steps.length) $("#eSteps").value = rec.steps.join("\n");
-    if (rec.ingredients.length) ed.ingredients = rec.ingredients;
-    ed.src = rec.src || ""; drawIngs();
-    msg.textContent = `✓ ${rec.ingredients.length} Zutaten und ${rec.steps.length} Schritte übernommen – bitte prüfen.`;
-    dlg.querySelector(".impbox").open = false; $("#eName").scrollIntoView({ block: "center" });
-    if (rec.image && !ed._photo && !ed.thumb) {
-      $("#phMsg").textContent = "Foto wird geladen …";
-      try { const b = await fetchVia(rec.image, true), full = await resizeImage(b, 1200, 0.72), thumb = await resizeImage(b, 480, 0.6);
-        if (editing === ed) { ed._photo = full; ed.thumb = thumb; ed._photoDel = false; drawPhoto(); } }
-      catch (e) { if (editing === ed && $("#phMsg")) $("#phMsg").textContent = "Foto konnte nicht übernommen werden."; }
-    }
-  } finally { if (btn.isConnected) btn.disabled = false; }
+    if (!box.isConnected) return;
+    if (!rec.ingredients.length && !rec.steps.length) { say("Darin wurde kein Rezept erkannt. Es sollten Zutaten (z. B. „200 g Mehl“) oder Zubereitungsschritte enthalten sein."); return; }
+    if (!editing) editRecipe(null);
+    applyImport(rec);
+  } finally { impBusy = false; dlg.querySelectorAll('[data-act="impGo"],[data-act="impClip"]').forEach(b => b.disabled = false); }
+}
+async function applyImport(rec) {
+  const ed = editing; if (!ed) return;
+  if (rec.name) $("#eName").value = rec.name;
+  if (rec.servings) $("#eSv").value = Math.min(99, rec.servings);
+  if (rec.steps.length) $("#eSteps").value = rec.steps.join("\n");
+  if (rec.ingredients.length) ed.ingredients = rec.ingredients;
+  ed.src = rec.src || ""; drawIngs();
+  const ib = dlg.querySelector(".impbox"); if (ib) ib.open = false;
+  toast(`✓ ${rec.ingredients.length} Zutaten und ${rec.steps.length} Schritte übernommen – bitte prüfen`);
+  const n = $("#eName"); if (!n.value.trim()) { n.focus(); n.placeholder = "Wie heißt das Rezept?"; } else n.scrollIntoView({ block: "center" });
+  if (rec.image && !ed._photo && !ed.thumb) {
+    $("#phMsg").textContent = "Foto wird geladen …";
+    try { const b = await fetchVia(rec.image, true), full = await resizeImage(b, 1200, 0.72), thumb = await resizeImage(b, 480, 0.6);
+      if (editing === ed) { ed._photo = full; ed.thumb = thumb; ed._photoDel = false; drawPhoto(); } }
+    catch (e) { if (editing === ed && $("#phMsg")) $("#phMsg").textContent = "Foto konnte nicht übernommen werden."; }
+  }
 }
 
 /* ---------- Was koche ich heute? ---------- */
@@ -667,10 +735,10 @@ function editRecipe(id) {
   r.thumb = safeImg(r.thumb); r._existing = !!id;
   editing = r; delete dlg.dataset.view;
   setDlg(`<form id="rForm" class="dform"><div class="dh"><button type="button" class="x" data-act="cancelEdit" aria-label="Abbrechen">‹</button><h2>${id ? "Rezept bearbeiten" : "Neues Rezept"}</h2></div><div class="db">
-  ${id ? "" : `<details class="impbox"><summary>🔗 Aus Link oder Text übernehmen</summary>
-    <p class="note" style="margin:0">Füge den Link einer Rezeptseite ein (z. B. Chefkoch) – oder den kopierten Rezepttext. Danach kannst du alles prüfen und anpassen.</p>
-    <textarea id="impSrc" rows="3" placeholder="https://www.chefkoch.de/rezepte/… oder Rezepttext"></textarea>
-    <div class="row"><button type="button" class="btn s" data-act="impGo">Übernehmen</button><span class="note" id="impUMsg" aria-live="polite"></span></div></details>`}
+  ${id ? "" : `<details class="impbox"><summary>📥 Aus Link oder Text übernehmen</summary>
+    <button type="button" class="btn s" data-act="impClip">📋 Aus Zwischenablage einfügen</button>
+    <textarea id="impSrc" rows="3" placeholder="… oder Link bzw. Rezepttext hier einfügen"></textarea>
+    <div class="row"><button type="button" class="btn g s" data-act="impGo">Übernehmen</button><span class="note" id="impUMsg" aria-live="polite"></span></div></details>`}
   ${B().shared ? `<p class="note" style="margin:0">Wird im geteilten Kochbuch „${esc(B().name)}“ gespeichert – alle Mitglieder sehen es.</p>` : ""}
   <div class="row"><div style="flex:3 1 200px"><label for="eName">Name</label><input id="eName" required value="${esc(r.name)}" placeholder="z. B. Linsen-Bolognese"></div>
   <div style="flex:1 1 90px"><label for="eSv">Portionen</label><input id="eSv" type="number" inputmode="numeric" min="1" step="1" value="${esc(r.servings)}"></div></div>
@@ -831,6 +899,10 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches("details.menu") && e.target.open) closeMenus(e.target); if (e.target.matches && e.target.matches(".donebox")) doneOpen = e.target.open; if (e.target.matches && e.target.matches(".budget")) budgetOpen = e.target.open; }, true);
 
+dlg.addEventListener("paste", e => {
+  if (e.target.id !== "impSrc") return;
+  setTimeout(() => { if (/^https?:\/\/\S+$/i.test(e.target.value.trim())) importRecipe(false); }, 0);
+});
 dlg.addEventListener("input", e => {
   const el = e.target;
   if (el.dataset.i !== undefined) { editing.ingredients[+el.dataset.i][el.dataset.f] = el.value; live(); }
@@ -859,7 +931,8 @@ dlg.addEventListener("click", async e => {
   if (a === "rmPhoto") { editing._photo = null; editing.thumb = ""; editing._photoDel = true; drawPhoto(); }
   if (a === "edit") editRecipe(id);
   if (a === "cook") cookMode(id, 0);
-  if (a === "impGo") importRecipe();
+  if (a === "impGo") importRecipe(false);
+  if (a === "impClip") importRecipe(true);
   if (a === "rndAgain") pickRecipe();
   if (a === "rndOpen" && dlg.dataset.pick) { clearInterval(rndTimer); const p = dlg.dataset.pick; delete dlg.dataset.pick; showRecipe(p); }
   if (a === "cookNext") cookGo(1);
@@ -901,6 +974,7 @@ document.addEventListener("click", e => {
   if (d.vx !== undefined) { const p = parsed.slice(); p.splice(+d.vx, 1); $("#vText").value = p.map(x => (x.amount !== "" ? fmt(x.amount) + " " + x.unit + " " : "") + x.name).join(", "); preview(); }
   if (d.tog) { const i = l.docs.find(x => x.id === d.tog); if (i) { i.done = !i.done; if (i.done) { i.doneBy = myName(); i.doneAt = Date.now(); } else { delete i.doneBy; delete i.doneAt; } put(cur.list, i); if (navigator.vibrate) navigator.vibrate(10); render(); } }
   if (d.act === "rnd") pickRecipe();
+  if (d.act === "imp") openImport();
   if (d.act === "setName") { const v = prompt("Dein Name – sehen alle in geteilten Listen:", myName()); if (v !== null) { S.prefs.name = v.trim().slice(0, 30); savePrefs(); renderAccount(); render(); } }
   if (d.act === "shopStart" && l.shared) { const it = { id: "_s_" + uid, who: uid, n: myName() || "Jemand", ts: Date.now() }; l.live = [...(l.live || []).filter(x => x.id !== it.id), it]; put(cur.list, it); render(); toast("Die anderen sehen jetzt, dass du einkaufst."); }
   if (d.act === "shopEnd") shopEnd();
