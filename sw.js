@@ -1,6 +1,6 @@
 /* Offline-Unterstützung: App-Dateien und Firebase-Bibliotheken zwischenspeichern */
-const CACHE = "rezepte-v5";
-const SHELL = ["./", "index.html", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const CACHE = "rezepte-v6";
+const SHELL = ["./", "index.html", "app.js?v=6", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -17,6 +17,6 @@ self.addEventListener("fetch", e => {
     return;
   }
   // eigene Dateien: erst Netz (für Updates), bei Offline aus dem Cache
-  e.respondWith(fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })
     .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match("index.html"))));
 });

@@ -16,6 +16,8 @@ const [FB, FA, FS] = await Promise.all([
   import(CDN + "firebase-firestore.js")
 ]);
 window.__appStarted = true;
+const APP_V = 6;
+{ const v = document.getElementById("appV"); if (v) v.textContent = v.textContent.includes(" " + APP_V) ? "· Version " + APP_V : "· Version " + APP_V + " – bitte App schließen und neu öffnen"; }
 
 const app = FB.initializeApp(firebaseConfig);
 const auth = FA.getAuth(app);
@@ -150,6 +152,7 @@ function subShared(kind, k) {
   const u = [FS.onSnapshot(R.docs(kind, k), s => {
     if (!S[kind][k]) return;
     const all = s.docs.map(d => ({ ...clone(d.data()), id: d.id })), c = S[kind][k], before = c.ids;
+    if (kind === "book") for (const r of all) { if (!Array.isArray(r.ingredients)) r.ingredients = []; r.name = String(r.name || "Ohne Namen"); }
     c.docs = all.filter(d => !d.id.startsWith("_")); c.live = all.filter(d => d.id.startsWith("_s_")); c.ids = new Set(c.docs.map(d => d.id));
     if (kind === "list" && before && k === cur.list && c.shared && c.live.some(d => d.who === uid)) {
       const neu = c.docs.filter(d => !before.has(d.id) && d.by && d.by !== uid);

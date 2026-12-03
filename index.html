@@ -323,7 +323,7 @@ dialog.cook .dh{padding-top:calc(10px + var(--st))}
     <div id="fList"></div>
 
     <div class="foot">
-      <h3>App &amp; Daten</h3>
+      <h3>App &amp; Daten <span class="note" id="appV">· Seite Version 6</span></h3>
       <details id="install"><summary>Als App auf dem Handy installieren</summary>
         <p><b>iPhone (Safari):</b> Teilen-Symbol antippen → „Zum Home-Bildschirm“.<br><b>Android (Chrome):</b> Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</p>
         <button class="btn" id="installBtn" hidden>Jetzt installieren</button>
@@ -349,6 +349,6 @@ dialog.cook .dh{padding-top:calc(10px + var(--st))}
 setTimeout(()=>{if(!window.__appStarted){const b=document.getElementById("boot");b.hidden=false;
   b.textContent=navigator.onLine?"Die App konnte nicht geladen werden. Bitte Seite neu laden.":"Keine Internetverbindung. Beim ersten Öffnen braucht die App Internet – danach funktioniert sie auch offline."}},12000);
 </script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
