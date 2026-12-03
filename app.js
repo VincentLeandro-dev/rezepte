@@ -16,7 +16,7 @@ const [FB, FA, FS] = await Promise.all([
   import(CDN + "firebase-firestore.js")
 ]);
 window.__appStarted = true;
-const APP_V = 6;
+const APP_V = 7;
 { const v = document.getElementById("appV"); if (v) v.textContent = v.textContent.includes(" " + APP_V) ? "· Version " + APP_V : "· Version " + APP_V + " – bitte App schließen und neu öffnen"; }
 
 const app = FB.initializeApp(firebaseConfig);
@@ -153,7 +153,8 @@ function subShared(kind, k) {
     if (!S[kind][k]) return;
     const all = s.docs.map(d => ({ ...clone(d.data()), id: d.id })), c = S[kind][k], before = c.ids;
     if (kind === "book") for (const r of all) { if (!Array.isArray(r.ingredients)) r.ingredients = []; r.name = String(r.name || "Ohne Namen"); }
-    c.docs = all.filter(d => !d.id.startsWith("_")); c.live = all.filter(d => d.id.startsWith("_s_")); c.ids = new Set(c.docs.map(d => d.id));
+    c.docs = all.filter(d => !d.id.startsWith("_")); c.live = all.filter(d => d.id.startsWith("_s_"));
+    c.buys = all.filter(d => d.id.startsWith("_b_")).sort((a, b) => b.ts - a.ts); c.cfg = all.find(d => d.id === "_cfg") || {}; c.ids = new Set(c.docs.map(d => d.id));
     if (kind === "list" && before && k === cur.list && c.shared && c.live.some(d => d.who === uid)) {
       const neu = c.docs.filter(d => !before.has(d.id) && d.by && d.by !== uid);
       if (neu.length) { toast(`🛒 ${neu[0].byN || "Jemand"} hat ${neu.length > 1 ? neu.length + " Artikel" : "„" + neu[0].name + "“"} hinzugefügt`); if (navigator.vibrate) navigator.vibrate([20, 60, 20]); }
@@ -162,7 +163,7 @@ function subShared(kind, k) {
   }, e => { console.error(e); if (S[kind][k]) { S[kind][k].gone = k !== "mine"; render(); } loaded(key); })];
   if (k !== "mine") u.push(FS.onSnapshot(R.meta(kind, k), s => {
     const c = S[kind][k]; if (!c) return;
-    if (s.exists()) { const d = s.data(); c.name = String(d.name || KIND[kind].what); c.owner = d.owner; c.gone = false; }
+    if (s.exists()) { const d = s.data(); c.name = String(d.name || KIND[kind].what); c.owner = d.owner; c.created = d.created || 0; c.money = !!d.money; c.gone = false; }
     else if (!s.metadata.fromCache) c.gone = true;
     render();
   }, () => {}));
@@ -199,11 +200,12 @@ function start() {
 }
 
 /* geteilte Listen & Kochbücher */
-function createShared(kind, name) {
+function createShared(kind, name, money) {
   const code = Array.from({ length: 6 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[Math.floor(Math.random() * 31)]).join("");
-  w(FS.setDoc(R.meta(kind, code), { name, owner: uid, created: Date.now() }));
+  const meta = { name, owner: uid, created: Date.now() }; if (money) meta.money = true;
+  w(FS.setDoc(R.meta(kind, code), meta));
   S.prefs[KIND[kind].pref].push({ code, name }); savePrefs();
-  subShared(kind, code); Object.assign(S[kind][code], { name, owner: uid });
+  subShared(kind, code); Object.assign(S[kind][code], { name, owner: uid, created: meta.created, money: !!money });
   return code;
 }
 async function joinShared(kind, code) {
@@ -215,7 +217,8 @@ async function joinShared(kind, code) {
 }
 function leaveShared(kind, code) { S.prefs[KIND[kind].pref] = S.prefs[KIND[kind].pref].filter(p => p.code !== code); savePrefs(); unsubShared(kind, code); }
 function deleteShared(kind, code) {
-  for (const d of (S[kind][code]?.live || [])) delDoc(kind, code, d.id);
+  for (const d of [...(S[kind][code]?.live || []), ...(S[kind][code]?.buys || [])]) delDoc(kind, code, d.id);
+  if (S[kind][code]?.cfg?.id) delDoc(kind, code, "_cfg");
   for (const d of (S[kind][code]?.docs || [])) { delDoc(kind, code, d.id); if (kind === "book" && d.thumb) delPhoto(code, d.id); }
   w(FS.deleteDoc(R.meta(kind, code))); leaveShared(kind, code);
 }
@@ -303,15 +306,17 @@ function renderShared(kind) {
   items.push(`<button class="mi" data-act="showJoin" data-k="${kind}">Mit Code beitreten</button>`);
   if (isList) items.push(`<button class="mi" data-act="clearDone">Erledigte entfernen</button><button class="mi d" data-act="clearAll">Alle Artikel löschen</button>`);
   if (c.shared) items.push(`<button class="mi d" data-act="leave" data-k="${kind}">${isList ? "Liste" : "Kochbuch"} verlassen</button>`);
+  if (isList && c.shared && c.owner === uid && !c.gone) items.push(`<button class="mi" data-act="toggleMoney">${c.money ? "Preise & Haushaltsbuch ausschalten" : "Preise & Haushaltsbuch einschalten"}</button>`);
   if (c.shared && c.owner === uid && !c.gone) items.push(`<button class="mi d" data-act="delShared" data-k="${kind}">Für alle löschen …</button>`);
   setHTML($(`.coll[data-k=${kind}]`), `<select data-sel="${kind}" aria-label="${K.what} wählen">${opts(kind, code)}</select>
     <details class="menu dots"><summary aria-label="${K.what}-Optionen">⋯</summary><div class="pop">${c.shared ? `<div class="info">Geteilt · Code <b>${esc(code)}</b></div>` : ""}${items.join("")}</div></details>`);
   const tag = $(isList ? "#listTag" : "#bookTag");
   tag.hidden = !c.shared;
-  if (c.shared) setHTML(tag, c.gone ? `${isList ? "Diese Liste" : "Dieses Kochbuch"} wurde gelöscht oder ist nicht erreichbar.` : `Geteilt mit allen, die den Code <b>${esc(code)}</b> haben – live für alle sichtbar.` + (isList ? liveBox(c) : ""));
+  if (c.shared) setHTML(tag, c.gone ? `${isList ? "Diese Liste" : "Dieses Kochbuch"} wurde gelöscht oder ist nicht erreichbar.` : `Geteilt mit allen, die den Code <b>${esc(code)}</b> haben – live für alle sichtbar.${isList && c.money ? " Mit Preisen & Haushaltsbuch." : ""}` + (isList ? liveBox(c) : ""));
   const p = panel[kind]; let h = "";
   if (p === "create") h = `<form class="panel" data-form="create" data-k="${kind}"><h3>${isList ? "Neue geteilte Liste" : "Neues geteiltes Kochbuch"}</h3><p class="note" style="margin:0">Alle mit dem Link oder Code sehen und bearbeiten ${K.whatA} live mit – ohne eigenes Konto.</p>
-    <input name="n" required placeholder="${isList ? "z. B. Familie Einkauf" : "z. B. Familienrezepte"}" aria-label="Name"><div class="row"><button class="btn">Erstellen</button><button type="button" class="btn g" data-act="closePanel" data-k="${kind}">Abbrechen</button></div></form>`;
+    <input name="n" required placeholder="${isList ? "z. B. Familie Einkauf" : "z. B. Familienrezepte"}" aria-label="Name">
+    ${isList ? `<label class="chk"><input type="checkbox" name="money"><span><b>Preise & Haushaltsbuch</b><br><span class="note">Alle Mitglieder können Preise eintragen und sehen ein gemeinsames Monatsbudget.</span></span></label>` : ""}<div class="row"><button class="btn">Erstellen</button><button type="button" class="btn g" data-act="closePanel" data-k="${kind}">Abbrechen</button></div></form>`;
   else if (p === "join") h = `<form class="panel" data-form="join" data-k="${kind}"><h3>${isList ? "Einer Liste beitreten" : "Einem Kochbuch beitreten"}</h3>
     <input name="c" required placeholder="Code, z. B. k7m2xq" aria-label="Code" autocapitalize="off" autocomplete="off"><div class="row"><button class="btn">Beitreten</button><button type="button" class="btn g" data-act="closePanel" data-k="${kind}">Abbrechen</button><span class="note" data-msg></span></div></form>`;
   else if (p === "confirmDel") h = `<div class="panel"><p style="margin:0"><b>„${esc(c.name)}“ für alle löschen?</b> ${isList ? "Alle Artikel" : "Alle Rezepte und Fotos"} verschwinden bei allen Mitgliedern. Das lässt sich nicht rückgängig machen.</p>
@@ -341,7 +346,8 @@ function shopAmount(i) {
   return fmt(a) + (u ? " " + u : "");
 }
 let doneOpen = false;
-function lastPrices() { const m = {}; for (const b of S.buys) for (const x of (b.items || [])) if (x.price != null && !(low(x.name) in m)) m[low(x.name)] = x.price; return m; }
+const money = () => { const l = L(); return cur.list === "mine" ? { on: true, shared: false, buys: S.buys, budget: S.prefs.budget || 0 } : { on: !!(l.shared && l.money && !l.gone), shared: true, buys: l.buys || [], budget: +(l.cfg && l.cfg.budget) || 0 }; };
+function lastPrices(buys) { const m = {}; for (const b of buys) for (const x of (b.items || [])) if (x.price != null && !(low(x.name) in m)) m[low(x.name)] = x.price; return m; }
 function itemRow(i, ctx) {
   const sub = [];
   if (Array.isArray(i.src) && i.src.length) sub.push("für " + i.src.join(", "));
@@ -365,10 +371,10 @@ function buySum() {
 function renderShop() {
   if (typingIn()) { shopPending = true; return; }
   shopPending = false;
-  const own = cur.list === "mine", ctx = { own, shared: !!L().shared, lp: own ? lastPrices() : {} };
+  const M = money(), own = M.on, ctx = { own, shared: !!L().shared, lp: own ? lastPrices(M.buys) : {} };
   const all = L().docs, by = (a, b) => String(a.name).localeCompare(String(b.name), "de");
   const open = all.filter(i => !i.done).sort(by), done = all.filter(i => i.done).sort(by);
-  renderBudget(own);
+  renderBudget(M);
   if (!all.length) { $("#sList").innerHTML = `<div class="empty" style="max-width:640px">„${esc(L().name)}“ ist leer. Tippe oder sprich oben Artikel ein – oder öffne ein Rezept und tippe auf „Auf die Liste“.</div>`; return; }
   const est = own ? open.reduce((a, i) => { const p = ctx.lp[low(i.name)]; return p != null ? [a[0] + p, a[1] + 1] : a; }, [0, 0]) : [0, 0];
   const sm = buySum();
@@ -379,23 +385,23 @@ function renderShop() {
       <div class="row" style="margin-top:10px">${own ? `<button class="btn s" data-act="finishBuy">Einkauf abschließen</button>` : ""}<button class="btn g s" data-act="clearDone">Erledigte entfernen</button></div></details>` : "")
     + `<p class="note" style="max-width:640px">Tippen hakt ab · nach links wischen löscht.${own ? " Bei erledigten Artikeln kannst du den Preis eintragen." : ""}</p>`;
 }
-function renderBudget(own) {
-  const el = $("#budget"); if (!own) { el.innerHTML = ""; return; }
-  const now = new Date(), mk = d => d.getFullYear() * 12 + d.getMonth(), m0 = mk(now), b = S.prefs.budget || 0;
-  const month = S.buys.filter(x => mk(new Date(x.ts)) === m0), spent = month.reduce((s, x) => s + (+x.total || 0), 0);
+function renderBudget(M) {
+  const el = $("#budget"); if (!M.on) { el.innerHTML = ""; return; }
+  const buys = M.buys, now = new Date(), mk = d => d.getFullYear() * 12 + d.getMonth(), m0 = mk(now), b = M.budget;
+  const month = buys.filter(x => mk(new Date(x.ts)) === m0), spent = month.reduce((s, x) => s + (+x.total || 0), 0);
   const mName = d => d.toLocaleDateString("de-DE", { month: "long" });
-  const hist = Array.from({ length: 6 }, (_, j) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + j, 1); return { d, t: S.buys.filter(x => mk(new Date(x.ts)) === mk(d)).reduce((s, x) => s + (+x.total || 0), 0) }; });
+  const hist = Array.from({ length: 6 }, (_, j) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + j, 1); return { d, t: buys.filter(x => mk(new Date(x.ts)) === mk(d)).reduce((s, x) => s + (+x.total || 0), 0) }; });
   const max = Math.max(b, ...hist.map(h => h.t), 1), pct = b ? Math.min(100, spent / b * 100) : 0, over = b && spent > b;
   el.innerHTML = `<details class="budget"${budgetOpen ? " open" : ""}><summary><span><b>Haushaltsbuch</b> · ${mName(now)}</span><span class="sp"></span><b class="${over ? "over" : ""}">${eur(spent)} €${b ? ` <span class="note">von ${eur(b)} €</span>` : ""}</b></summary>
     ${b ? `<div class="bbar${over ? " over" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="${b}" aria-valuenow="${Math.round(spent)}" aria-label="Budget verbraucht"><i style="width:${pct}%"></i></div>
     <p class="note" style="margin:0">${over ? `${eur(spent - b)} € über dem Budget.` : `Noch ${eur(b - spent)} € übrig.`}</p>` : ""}
     <div class="row"><label for="bIn" style="flex:1 1 150px">Monatsbudget in €</label><input id="bIn" data-budget inputmode="decimal" placeholder="z. B. 400" value="${b ? eur(b) : ""}" style="flex:0 1 140px"></div>
     <h4>Einkäufe im ${mName(now)}</h4>
-    ${month.length ? `<ul class="blist">${month.map(x => `<li><span>${new Date(x.ts).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}</span><span class="note">${x.n || (x.items || []).length} Artikel</span><span class="sp"></span><b>${eur(+x.total || 0)} €</b><button class="x" data-buydel="${esc(x.id)}" aria-label="Einkauf vom ${new Date(x.ts).toLocaleDateString("de-DE")} löschen">×</button></li>`).join("")}</ul>`
+    ${month.length ? `<ul class="blist">${month.map(x => `<li><span>${new Date(x.ts).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}</span><span class="note">${x.n || (x.items || []).length} Artikel${M.shared && x.byN ? " · " + esc(x.byN) : ""}</span><span class="sp"></span><b>${eur(+x.total || 0)} €</b><button class="x" data-buydel="${esc(x.id)}" aria-label="Einkauf vom ${new Date(x.ts).toLocaleDateString("de-DE")} löschen">×</button></li>`).join("")}</ul>`
       : `<p class="note" style="margin:0">Noch keine Einkäufe. Hake Artikel ab, trage Preise ein und tippe auf „Einkauf abschließen“.</p>`}
     <h4>Letzte 6 Monate</h4>
     <div class="bhist">${hist.map(h => `<div><i style="height:${Math.round(h.t / max * 100)}%" class="${b && h.t > b ? "over" : ""}"></i><b>${h.t ? Math.round(h.t) + " €" : "–"}</b><span>${h.d.toLocaleDateString("de-DE", { month: "short" })}</span></div>`).join("")}</div>
-    <p class="note" style="margin:0">Nur für „${esc(S.list.mine.name)}“. Geteilte Listen zählen nicht mit.</p></details>`;
+    <p class="note" style="margin:0">${M.shared ? `Gemeinsames Haushaltsbuch von „${esc(L().name)}“ – alle Mitglieder sehen und ändern es.` : `Nur für „${esc(S.list.mine.name)}“. Geteilte Listen haben ein eigenes Haushaltsbuch, wenn es dort eingeschaltet ist.`}</p></details>`;
 }
 function renderFoods() {
   const known = new Set(S.foods.map(f => low(f.name))); const miss = new Map();
@@ -899,7 +905,8 @@ document.addEventListener("click", e => {
   if (d.act === "shopStart" && l.shared) { const it = { id: "_s_" + uid, who: uid, n: myName() || "Jemand", ts: Date.now() }; l.live = [...(l.live || []).filter(x => x.id !== it.id), it]; put(cur.list, it); render(); toast("Die anderen sehen jetzt, dass du einkaufst."); }
   if (d.act === "shopEnd") shopEnd();
   if (d.act === "finishBuy") finishBuy();
-  if (d.buydel) { const b = S.buys.find(x => x.id === d.buydel); if (b) { S.buys = S.buys.filter(x => x !== b); w(FS.deleteDoc(FS.doc(R.buys(), b.id))); render(); toast("Einkauf gelöscht", () => { const v = clone(b); delete v.id; w(FS.setDoc(FS.doc(R.buys(), b.id), v)); S.buys.push(b); render(); }); } }
+  if (d.buydel) { const M = money(), k = cur.list, b = M.buys.find(x => x.id === d.buydel); if (b) { setBuys(k, M.buys.filter(x => x !== b)); delBuy(k, b.id); render(); toast("Einkauf gelöscht", () => { saveBuy(k, b.id, b); setBuys(k, [...money().buys, b]); render(); }); } }
+  if (d.act === "toggleMoney" && l.shared && l.owner === uid) { l.money = !l.money; const meta = { name: l.name, owner: l.owner, created: l.created || Date.now() }; if (l.money) meta.money = true; w(FS.setDoc(R.meta("list", cur.list), meta)); render(); toast(l.money ? "Preise & Haushaltsbuch eingeschaltet" : "Preise & Haushaltsbuch ausgeschaltet"); }
   if (d.rm) removeItems(cur.list, [d.rm]);
   if (d.act === "clearDone" && l.shared && (l.live || []).some(x => x.who === uid)) shopEnd();
   if (d.act === "clearDone") { const ids = l.docs.filter(x => x.done).map(x => x.id); if (ids.length) removeItems(cur.list, ids, `${ids.length} erledigte Artikel entfernt`); else toast("Keine erledigten Artikel"); }
@@ -924,26 +931,35 @@ document.addEventListener("click", e => {
   if (d.fdel) { const f = S.foods.find(x => x.id === d.fdel); if (f) { S.foods = S.foods.filter(x => x.id !== d.fdel); saveFoods(); render(); toast(`„${f.name}“ gelöscht`, () => { S.foods.push(f); saveFoods(); render(); }); } }
 });
 function shopEnd() { const l = L(), id = "_s_" + uid; l.live = (l.live || []).filter(x => x.id !== id); del(cur.list, id); render(); }
+const setBuys = (k, arr) => { if (k === "mine") S.buys = arr; else if (S.list[k]) S.list[k].buys = arr; };
+const saveBuy = (k, id, rec) => { const v = clone(rec); delete v.id; return k === "mine" ? w(FS.setDoc(FS.doc(R.buys(), id), v)) : put(k, { ...v, id }); };
+const delBuy = (k, id) => k === "mine" ? w(FS.deleteDoc(FS.doc(R.buys(), id))) : del(k, id);
 function finishBuy() {
-  const l = S.list.mine, sm = buySum(); if (cur.list !== "mine" || !sm.done.length) return;
-  const id = uidGen(), rec = { ts: Date.now(), total: sm.total, n: sm.done.length, items: sm.done.map(i => ({ name: i.name, amount: shopAmount(i), price: i.price ?? null })) };
-  w(FS.setDoc(FS.doc(R.buys(), id), rec)); S.buys = [{ ...rec, id }, ...S.buys];
-  const gone = sm.done; l.docs = l.docs.filter(i => !i.done); for (const i of gone) del("mine", i.id);
+  const k = cur.list, l = L(), M = money(), sm = buySum(); if (!M.on || !sm.done.length) return;
+  const id = (k === "mine" ? "" : "_b_") + uidGen(), rec = { ts: Date.now(), total: sm.total, n: sm.done.length, items: sm.done.map(i => ({ name: i.name, amount: shopAmount(i), price: i.price ?? null })) };
+  if (k !== "mine") { rec.by = uid; rec.byN = myName(); }
+  saveBuy(k, id, rec); setBuys(k, [{ ...rec, id }, ...M.buys]);
+  if (l.shared && (l.live || []).some(x => x.who === uid)) shopEnd();
+  const gone = sm.done; l.docs = l.docs.filter(i => !i.done); for (const i of gone) del(k, i.id);
   budgetOpen = true; render();
   toast(`✓ Einkauf gespeichert: ${eur(sm.total)} €`, () => {
-    w(FS.deleteDoc(FS.doc(R.buys(), id))); S.buys = S.buys.filter(x => x.id !== id);
-    for (const i of gone) { if (!l.docs.some(x => x.id === i.id)) l.docs.push(i); put("mine", i); } render();
+    delBuy(k, id); setBuys(k, money().buys.filter(x => x.id !== id));
+    for (const i of gone) { if (!l.docs.some(x => x.id === i.id)) l.docs.push(i); put(k, i); } render();
   });
 }
 document.addEventListener("change", e => {
   const el = e.target;
   if (el.dataset && el.dataset.price) {
     holdOnce();
-    const i = S.list.mine.docs.find(x => x.id === el.dataset.price); if (!i || cur.list !== "mine") return;
-    const v = parseEur(el.value); if (v == null) delete i.price; else i.price = v; el.value = v == null ? "" : eur(v); put("mine", i);
+    const i = L().docs.find(x => x.id === el.dataset.price); if (!i || !money().on) return;
+    const v = parseEur(el.value); if (v == null) delete i.price; else i.price = v; el.value = v == null ? "" : eur(v); put(cur.list, i);
     const sm = buySum(); if ($("#buySum")) { $("#buySum").textContent = eur(sm.total) + " €"; $("#buyN").textContent = `${sm.withP.length} von ${sm.done.length} mit Preis`; }
   }
-  if (el.dataset && el.dataset.budget !== undefined) { const v = parseEur(el.value); S.prefs.budget = v || 0; savePrefs(); shopPending = true; }
+  if (el.dataset && el.dataset.budget !== undefined) {
+    const v = parseEur(el.value) || 0;
+    if (cur.list === "mine") { S.prefs.budget = v; savePrefs(); } else if (money().on) { const c = { id: "_cfg", budget: v }; L().cfg = c; put(cur.list, c); }
+    shopPending = true;
+  }
 });
 $("#v-liste").addEventListener("keydown", e => {
   if (e.key !== "Enter" || !e.target.matches("input.pr, input[data-budget]")) return;
@@ -960,8 +976,9 @@ document.addEventListener("submit", async e => {
   e.preventDefault();
   if (f.dataset.form === "create") {
     const n = f.elements.n.value.trim(); if (!n) return;
-    cur[kind] = createShared(kind, n); panel[kind] = ""; remember(); render();
-    toast(`✓ „${n}“ erstellt – über ⋯ den Einladungslink teilen`);
+    const mon = !!(f.elements.money && f.elements.money.checked);
+    cur[kind] = createShared(kind, n, mon); panel[kind] = ""; remember(); render();
+    toast(`✓ „${n}“ erstellt${mon ? " – mit Preisen & Haushaltsbuch" : ""}. Über ⋯ den Einladungslink teilen`);
   }
   if (f.dataset.form === "join") {
     const c = low(f.elements.c.value).replace(/[^a-z0-9]/g, ""), msg = f.querySelector("[data-msg]"); if (!c) return;
