@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meine Rezepte</title>
+<meta name="theme-color" content="#3b1f3a">
+<meta name="description" content="Rezepte, Nährwerte und gemeinsame Einkaufslisten.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rezepte">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#171217);--card:light-dark(#ffffff,#221b22);--ink:light-dark(#241c24,#f1eaf0);
+--mute:light-dark(#6d6170,#b3a6b3);--line:light-dark(#e6dfe6,#3a2f3a);--band:light-dark(#3b1f3a,#2a1529);
+--acc:light-dark(#f2b134,#f2b134);--accink:#2a1a00;--soft:light-dark(#f7f2f7,#2a222a);--red:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+header{background:var(--band);color:#fff;padding:28px max(5vw,16px) 0}
+header h1{font-size:clamp(32px,5vw,46px)}
+header p{margin:6px 0 18px;color:#e8d9e8;max-width:60ch}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:transparent;color:#fff;border:0;border-radius:12px 12px 0 0;padding:12px 18px;font:600 16px Figtree,sans-serif;cursor:pointer;min-height:44px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav .n{display:inline-block;background:var(--acc);color:var(--accink);border-radius:99px;padding:0 8px;margin-left:6px;font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:24px max(4vw,16px) 64px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+input,select,textarea{font:16px Figtree,sans-serif;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:120px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{font:600 16px Figtree,sans-serif;border:0;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--acc);color:var(--accink);white-space:nowrap}
+.btn.g{background:var(--soft);color:var(--ink)}.btn.d{background:transparent;color:var(--red);border:1.5px solid currentColor}
+.btn.s{padding:6px 10px;min-height:36px;font-size:14px}
+.note{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:18px}
+.rc{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:18px 18px 16px;cursor:pointer;position:relative;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:8px;transition:transform .15s}
+.rc::before{content:"";position:absolute;top:-1.5px;left:18px;width:56px;height:8px;border-radius:0 0 6px 6px;background:var(--acc)}
+.rc:hover{transform:translateY(-2px)}
+.rc h3{font-size:22px;margin-top:6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--soft);border-radius:99px;padding:2px 10px;font-size:14px;white-space:nowrap}
+.chip.k{background:var(--acc);color:var(--accink);font-weight:600}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:32px;text-align:center;color:var(--mute);margin-top:18px}
+.slip{max-width:640px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;margin-top:18px;overflow:hidden}
+.slip li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.slip ul{list-style:none;margin:0;padding:0}.slip li:first-child{border-top:0}
+.slip input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--band);flex:none}
+.slip .am{font-weight:700;white-space:nowrap;min-width:5.5em;text-align:right}
+.slip .done .nm,.slip .done .am{text-decoration:line-through;color:var(--mute)}
+.slip .src{font-size:13px;color:var(--mute)}
+.x{background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer;min-width:44px;min-height:44px}
+table{border-collapse:collapse;width:100%;margin-top:18px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.r,th.r{text-align:right;white-space:nowrap}
+.form{display:grid;grid-template-columns:2fr 1.3fr 1fr 1fr auto;gap:10px;align-items:end;background:var(--soft);padding:14px;border-radius:14px;margin-top:14px}
+label{font-size:14px;color:var(--mute);display:block}
+dialog{border:0;border-radius:16px;padding:0;width:min(760px,96vw);max-height:92vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(20 10 20/.55)}
+.dh{background:var(--band);color:#fff;padding:18px 22px;display:flex;align-items:center;gap:10px}
+.dh h2{font-size:28px;flex:1}.dh .x{color:#fff}
+.db{padding:20px 22px;display:grid;gap:14px}
+.ing{display:grid;grid-template-columns:minmax(0,2fr) 90px 100px 44px;gap:8px;align-items:center}
+.tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tot div{background:var(--soft);border-radius:12px;padding:10px 12px}
+.tot b{display:block;font-size:clamp(20px,4vw,26px);font-family:"Young Serif",serif;font-weight:400}
+.tot span{font-size:13px;color:var(--mute)}
+.steps{white-space:pre-wrap}
+.il{list-style:none;padding:0;margin:0}.il li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.il .am{min-width:6em;font-weight:700;white-space:nowrap}
+.il .nv{margin-left:auto;color:var(--mute);font-size:14px;white-space:nowrap}
+.banner{background:var(--soft);border-radius:10px;padding:8px 12px;font-size:14px;color:var(--mute);margin-bottom:14px}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:600px){.form{grid-template-columns:1fr 1fr}.form .w{grid-column:1/-1}.ing{grid-template-columns:minmax(0,1fr) 70px 84px 40px}.tot{grid-template-columns:1fr 1fr}
+table{font-size:14px}th.hm,td.hm{display:none}nav button{padding:10px 12px}}
+@media(prefers-reduced-motion:reduce){.rc{transition:none}}
+.lists{display:flex;gap:10px;flex-wrap:wrap;align-items:end;max-width:760px;margin-bottom:14px}
+.lists select{max-width:320px}
+.panel{background:var(--soft);border-radius:14px;padding:14px;max-width:760px;margin-bottom:14px;display:grid;gap:10px}
+.panel h3{font-size:20px}
+.code{font:700 22px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;background:var(--card);border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px;white-space:nowrap}
+.voice{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:start}
+.mic{width:48px;height:48px;min-height:48px;border-radius:50%;border:0;background:var(--band);color:#fff;cursor:pointer;display:grid;place-items:center}
+.mic[hidden]{display:none}
+.mic svg{width:22px;height:22px}
+.mic.on{background:var(--red);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--red) 25%,transparent)}}
+.voice textarea{min-height:48px;height:48px}
+.prev{display:flex;gap:6px;flex-wrap:wrap}
+.prev .chip{background:var(--card);border:1.5px solid var(--line);display:inline-flex;gap:6px;align-items:center}
+.prev .chip b{font-weight:700}
+.partial{color:var(--mute);font-style:italic;font-size:14px;min-height:1.2em}
+.shared{display:inline-block;background:var(--acc);color:var(--accink);font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+@media(max-width:600px){.voice{grid-template-columns:minmax(0,1fr) auto}.voice .btn{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+header{padding-top:calc(28px + env(safe-area-inset-top));padding-left:max(5vw,16px,env(safe-area-inset-left));padding-right:max(5vw,16px,env(safe-area-inset-right))}
+.top{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.top h1{flex:1}
+#acct{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;color:#e8d9e8}
+#acct .btn{background:rgb(255 255 255/.14);color:#fff}
+#auth{position:fixed;inset:0;z-index:50;background:var(--band);color:#fff;display:grid;place-items:center;padding:24px}
+#auth[hidden]{display:none}
+#auth .box{max-width:440px;display:grid;gap:16px}
+#auth h1{font-size:clamp(36px,8vw,52px)}
+#auth p{margin:0;color:#e8d9e8}
+#auth .btn{width:100%;min-height:52px;font-size:17px}
+#auth .btn.g{background:rgb(255 255 255/.14);color:#fff}
+#auth .err{color:#ffb4ab;min-height:1.4em}
+.foot{max-width:760px;margin-top:40px;border-top:1.5px solid var(--line);padding-top:20px;display:grid;gap:12px}
+.foot h3{font-size:20px}
+.foot details{background:var(--soft);border-radius:12px;padding:12px 14px}
+.foot summary{cursor:pointer;font-weight:600;min-height:28px}
+#boot{padding:40px 20px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="auth" hidden>
+  <div class="box">
+    <h1>Meine Rezepte</h1>
+    <p id="authText">Rezepte sammeln, Nährwerte im Blick behalten und gemeinsam einkaufen.</p>
+    <button class="btn" id="gLogin">Mit Google anmelden</button>
+    <p class="note" style="color:#e8d9e8;margin-top:-8px">Deine Rezepte sind dann auf allen deinen Geräten gleich.</p>
+    <button class="btn g" id="guest">Ohne Konto starten</button>
+    <p class="note" style="color:#e8d9e8;margin-top:-8px">Ideal für Familienmitglieder, die nur die gemeinsame Einkaufsliste nutzen. Daten bleiben auf diesem Gerät.</p>
+    <p class="err" id="authErr"></p>
+  </div>
+</div>
+
+<header>
+  <div class="top"><h1>Meine Rezepte</h1><div id="acct"></div></div>
+  <p>Rezepte sammeln, Nährwerte im Blick behalten und gemeinsam einkaufen – per Klick oder per Sprache.</p>
+  <nav role="tablist">
+    <button role="tab" data-t="rezepte" aria-selected="true">Rezepte <span class="n" id="nR">0</span></button>
+    <button role="tab" data-t="liste" aria-selected="false">Einkaufsliste <span class="n" id="nL">0</span></button>
+    <button role="tab" data-t="lebensmittel" aria-selected="false">Lebensmittel &amp; Nährwerte <span class="n" id="nF">0</span></button>
+  </nav>
+</header>
+<main>
+  <div class="banner" id="status">Lade …</div>
+  <div id="boot" hidden></div>
+
+  <section id="v-rezepte">
+    <div class="row"><input id="q" type="search" placeholder="Rezept oder Zutat suchen …" style="max-width:420px" aria-label="Suchen"><span class="sp"></span><button class="btn" id="newR">+ Neues Rezept</button></div>
+    <div id="rList"></div>
+  </section>
+
+  <section id="v-liste" hidden>
+    <div class="lists">
+      <div style="flex:1 1 220px"><label for="curList">Liste</label><select id="curList"></select></div>
+      <button class="btn g" data-act="showCreate">+ Geteilte Liste</button>
+      <button class="btn g" data-act="showJoin">Mit Code beitreten</button>
+    </div>
+    <div id="listPanel"></div>
+
+    <div class="panel">
+      <h3>Schnell hinzufügen</h3>
+      <div class="voice">
+        <textarea id="vText" placeholder="z. B. „2 Liter Milch, 500 Gramm Mehl und Eier“" aria-label="Artikel sprechen oder tippen"></textarea>
+        <button class="mic" id="mic" hidden aria-label="Spracheingabe starten" title="Spracheingabe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="btn" id="vAdd" disabled>Hinzufügen</button>
+      </div>
+      <div class="partial" id="partial"></div>
+      <div class="prev" id="vPrev"></div>
+      <p class="note" id="vHint" style="margin:0">Mehrere Artikel mit Komma oder „und“ trennen. Tipp: Du kannst auch mit dem Mikrofon deiner Handytastatur in dieses Feld sprechen.</p>
+    </div>
+
+    <form class="row" id="addItem" style="max-width:640px">
+      <input id="liName" placeholder="Einzelner Artikel" style="flex:2 1 180px" aria-label="Artikel" required>
+      <input id="liAm" type="number" step="any" min="0" placeholder="Menge" style="flex:1 1 80px" aria-label="Menge">
+      <select id="liUnit" style="flex:1 1 80px" aria-label="Einheit"></select>
+      <button class="btn g">Hinzufügen</button>
+    </form>
+    <div id="sList"></div>
+  </section>
+
+  <section id="v-lebensmittel" hidden>
+    <p class="note" style="margin:0">Trage hier Kalorien und Protein deiner Lebensmittel ein. Zutaten in Rezepten werden über den Namen zugeordnet und automatisch berechnet (EL ≈ 15 g, TL ≈ 5 g).</p>
+    <form class="form" id="foodForm">
+      <div class="w"><label for="fName">Lebensmittel</label><input id="fName" required placeholder="z. B. Haferflocken"></div>
+      <div><label for="fBase">Angabe pro</label><select id="fBase"><option value="g">100 g</option><option value="ml">100 ml</option><option value="Stk">1 Stück</option></select></div>
+      <div><label for="fK">kcal</label><input id="fK" type="number" step="any" min="0" required></div>
+      <div><label for="fP">Protein (g)</label><input id="fP" type="number" step="any" min="0" required></div>
+      <button class="btn" id="fBtn">Speichern</button>
+    </form>
+    <div id="missing"></div>
+    <div id="fList"></div>
+
+    <div class="foot">
+      <h3>App &amp; Daten</h3>
+      <details id="install"><summary>Als App auf dem Handy installieren</summary>
+        <p><b>iPhone (Safari):</b> Teilen-Symbol antippen → „Zum Home-Bildschirm“.<br><b>Android (Chrome):</b> Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</p>
+        <button class="btn" id="installBtn" hidden>Jetzt installieren</button>
+      </details>
+      <details><summary>Rezepte importieren</summary>
+        <p class="note">Füge hier die exportierten Daten ein (z. B. aus der Claude-Version der App). Vorhandene Rezepte mit gleicher ID werden überschrieben, Lebensmittel werden zusammengeführt.</p>
+        <textarea id="impText" placeholder='{"recipes":[…],"foods":[…]}' aria-label="Daten zum Importieren"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn" id="impBtn">Importieren</button><span class="note" id="impMsg"></span></div>
+      </details>
+      <details><summary>Daten sichern (Export)</summary>
+        <p class="note">Speichert alle Rezepte und Lebensmittel als Datei bzw. kopiert sie in die Zwischenablage.</p>
+        <div class="row"><button class="btn g" id="expFile">Als Datei speichern</button><button class="btn g" id="expCopy">Kopieren</button><span class="note" id="expMsg"></span></div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg"></dialog>
+
+<script>
+setTimeout(()=>{if(!window.__appStarted){const b=document.getElementById("boot");b.hidden=false;
+  b.textContent=navigator.onLine?"Die App konnte nicht geladen werden. Bitte Seite neu laden.":"Keine Internetverbindung. Beim ersten Öffnen braucht die App Internet – danach funktioniert sie auch offline.";
+  document.getElementById("status").hidden=true}},12000);
+</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
